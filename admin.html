@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin — Messages</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: #0f0f0f; color: #e5e5e5; padding: 40px 20px;
+  }
+  .container { max-width: 900px; margin: 0 auto; }
+  h1 { font-size: 28px; font-weight: 600; margin-bottom: 8px; color: #c8a96e; }
+  .subtitle { color: #888; font-size: 14px; margin-bottom: 30px; }
+  .stats {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 30px;
+  }
+  .stat-box {
+    background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 8px;
+    padding: 20px; text-align: center;
+  }
+  .stat-box .num { font-size: 32px; font-weight: 700; color: #c8a96e; }
+  .stat-box .label { font-size: 12px; color: #888; margin-top: 4px; text-transform: uppercase; letter-spacing: .1em; }
+  .refresh-btn {
+    background: #c8a96e; color: #0f0f0f; border: none; padding: 10px 20px;
+    font-size: 13px; font-weight: 600; border-radius: 6px; cursor: pointer;
+    margin-bottom: 20px; transition: opacity .2s;
+  }
+  .refresh-btn:hover { opacity: .85; }
+  .empty {
+    text-align: center; padding: 60px 20px; color: #666; font-size: 15px;
+  }
+  .message-card {
+    background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 10px;
+    padding: 24px; margin-bottom: 16px; position: relative;
+    transition: border-color .2s;
+  }
+  .message-card:hover { border-color: #c8a96e40; }
+  .message-card.unread { border-left: 3px solid #c8a96e; }
+  .msg-header {
+    display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;
+    flex-wrap: wrap; gap: 8px;
+  }
+  .msg-name { font-size: 16px; font-weight: 600; color: #fff; }
+  .msg-email { font-size: 13px; color: #c8a96e; }
+  .msg-date { font-size: 12px; color: #666; }
+  .msg-body {
+    font-size: 14px; line-height: 1.7; color: #bbb; white-space: pre-wrap;
+  }
+  .msg-actions {
+    display: flex; gap: 10px; margin-top: 16px;
+  }
+  .msg-actions button {
+    background: #2a2a2a; color: #888; border: 1px solid #333;
+    padding: 6px 14px; font-size: 12px; border-radius: 4px; cursor: pointer;
+    transition: all .2s;
+  }
+  .msg-actions button:hover { background: #c8a96e; color: #0f0f0f; border-color: #c8a96e; }
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 4px;
+    font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em;
+  }
+  .badge-new { background: #c8a96e20; color: #c8a96e; border: 1px solid #c8a96e40; }
+  .badge-read { background: #2a2a2a; color: #666; border: 1px solid #333; }
+  .loading { text-align: center; padding: 40px; color: #666; }
+  .error { text-align: center; padding: 40px; color: #e74c3c; }
+
+  @media (max-width: 600px) {
+    .stats { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>📬 Contact Messages</h1>
+  <p class="subtitle">All messages submitted through the portfolio contact form</p>
+
+  <div class="stats">
+    <div class="stat-box">
+      <div class="num" id="totalCount">0</div>
+      <div class="label">Total Messages</div>
+    </div>
+    <div class="stat-box">
+      <div class="num" id="unreadCount">0</div>
+      <div class="label">Unread</div>
+    </div>
+    <div class="stat-box">
+      <div class="num" id="todayCount">0</div>
+      <div class="label">Today</div>
+    </div>
+  </div>
+
+  <button class="refresh-btn" onclick="loadMessages()">🔄 Refresh</button>
+  <div id="messages"></div>
+</div>
+
+<script>
+const API_BASE = window.location.origin.includes('localhost') ? 'http://localhost:5000/api' : '/api';
+
+async function loadMessages() {
+  const container = document.getElementById('messages');
+  container.innerHTML = '<div class="loading">Loading messages...</div>';
+
+  try {
+    const res = await fetch(`${API_BASE}/contact`);
+    const data = await res.json();
+
+    if (!data.success) throw new Error(data.error);
+
+    const messages = data.messages || [];
+    const today = new Date().toDateString();
+
+    document.getElementById('totalCount').textContent = messages.length;
+    document.getElementById('unreadCount').textContent = messages.filter(m => !m.read).length;
+    document.getElementById('todayCount').textContent = messages.filter(m =>
+      new Date(m.createdAt).toDateString() === today
+    ).length;
+
+    if (messages.length === 0) {
+      container.innerHTML = '<div class="empty">No messages yet. They will appear here when someone uses the contact form.</div>';
+      return;
+    }
+
+    container.innerHTML = messages.map(msg => `
+      <div class="message-card ${msg.read ? '' : 'unread'}">
+        <div class="msg-header">
+          <div>
+            <div class="msg-name">${escapeHtml(msg.name)}
+              <span class="badge ${msg.read ? 'badge-read' : 'badge-new'}">${msg.read ? 'Read' : 'New'}</span>
+            </div>
+            <div class="msg-email">${escapeHtml(msg.email)}</div>
+          </div>
+          <div class="msg-date">${formatDate(msg.createdAt)}</div>
+        </div>
+        <div class="msg-body">${escapeHtml(msg.message)}</div>
+        <div class="msg-actions">
+          <button onclick="deleteMessage('${msg.id}')">🗑 Delete</button>
+          <button onclick="window.location.href='mailto:${msg.email}'">✉️ Reply</button>
+        </div>
+      </div>
+    `).join('');
+
+  } catch (err) {
+    container.innerHTML = `<div class="error">Error loading messages: ${err.message}<br><br>Make sure the backend server is running on port 5000.</div>`;
+  }
+}
+
+async function deleteMessage(id) {
+  if (!confirm('Delete this message?')) return;
+  try {
+    const res = await fetch(`${API_BASE}/contact/${id}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (data.success) loadMessages();
+  } catch (err) {
+    alert('Failed to delete: ' + err.message);
+  }
+}
+
+function escapeHtml(text) {
+  const div = document.createElement('div');
+  div.textContent = text;
+  return div.innerHTML;
+}
+
+function formatDate(iso) {
+  const d = new Date(iso);
+  return d.toLocaleString('en-US', {
+    month: 'short', day: 'numeric', year: 'numeric',
+    hour: '2-digit', minute: '2-digit'
+  });
+}
+
+loadMessages();
+</script>
+</body>
+</html>
